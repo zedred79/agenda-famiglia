@@ -1,43 +1,19 @@
 # Agenda Famiglia
 
-**Chi porta i bambini a scuola? Chi li ritira? Dove pranzano giovedì?**
-
-Un'app web da ospitare in casa per organizzare la settimana dei figli. I genitori la decidono in
-pochi minuti, nonni e babysitter vedono sul telefono solo quello che tocca a loro, con i promemoria.
-
-## Per chi accompagna
-
-Un link personale, nessuna password. Si installa come app e funziona anche offline.
+App web da ospitare in casa per decidere chi porta i bambini, chi li ritira e con chi stanno.
+I genitori preparano la settimana, chi aiuta vede i propri impegni sul telefono.
+Interfaccia in italiano, fuso orario Europe/Rome, immagine Docker per `linux/amd64`.
 
 <p>
-  <img src="docs/screenshots/nonni-giorno.png" alt="Gli impegni di domani, con il primo in grande" width="300">
-  <img src="docs/screenshots/nonni-settimana.png" alt="La settimana di chi accompagna" width="300">
+  <img src="docs/screenshots/nonni-giorno.png" alt="Gli impegni di domani sul telefono" width="300">
+  <img src="docs/screenshots/nonni-settimana.png" alt="La settimana sul telefono" width="300">
 </p>
 
-## Per i genitori
+![Il pannello dei genitori: la settimana](docs/screenshots/genitori-settimana.png)
 
-Un pannello per decidere la settimana giorno per giorno, con i buchi e i conflitti in evidenza.
+## 1. Prova in rete locale
 
-![La settimana: chi fa cosa, per ogni bambino](docs/screenshots/genitori-settimana.png)
-
-![Organizza: persone e luoghi, giorno per giorno](docs/screenshots/genitori-organizza.png)
-
-## Cosa fa
-
-- **Impegni fissi, persone no.** Scuola e sport si ripetono; chi fa cosa si decide ogni settimana.
-  "Copia settimana scorsa" fa la maggior parte del lavoro.
-- **Bozza e pubblicazione.** Chi aiuta non vede nulla finché la settimana non è pronta.
-- **Promemoria push**: la sera prima, poco prima di ogni impegno e subito se cambia qualcosa.
-- **Percorso con un tocco** verso scuola, palestra o casa dei nonni.
-- **Imprevisti, eventi singoli e chiusure scolastiche** (anche importate da un file `.ics`).
-- **Calendario ICS** personale, API JSON per Home Assistant e per un display e-ink.
-- **I dati restano a casa tua**: un solo container, un file SQLite, backup ogni notte.
-
-L'interfaccia è **solo in italiano** e il fuso orario previsto è Europe/Rome.
-
-## Provala in due minuti
-
-Serve Docker (immagine per `linux/amd64`). Salva questo come `docker-compose.yml`:
+Salva come `docker-compose.yml`:
 
 ```yaml
 services:
@@ -58,17 +34,153 @@ volumes:
 
 ```bash
 docker compose up -d
-docker compose exec agenda python -m app.cli seed   # facoltativo: una famiglia di esempio
+docker compose exec agenda python -m app.cli seed   # facoltativo: famiglia di esempio
 ```
 
 Apri `http://IP-DEL-SERVER:48326/admin` e crea il primo accesso.
 
-Questa prova è **solo per la rete di casa**. Notifiche e installazione come app richiedono HTTPS.
+## 2. Il problema dell'HTTPS
 
-## Installazione vera
+La prova qui sopra funziona in `http`, ma **non del tutto**. Telefoni e browser consentono alcune funzioni
+solo ai siti in HTTPS con un certificato valido:
 
-Dietro un reverse proxy con HTTPS (le istruzioni usano [SWAG](https://docs.linuxserver.io/general/swag/)),
-su un sottodominio dedicato: segui [deploy/README.md](deploy/README.md).
+| Funzione | `http://IP:porta` | HTTPS |
+|---|---|---|
+| Pannello dei genitori e pagine personali | sì | sì |
+| Notifiche push | **no** | sì |
+| Installazione come app sul telefono | **no** | sì |
+| Consultazione offline | **no** | sì |
+
+Inoltre in `http` password e link personali viaggiano in chiaro, e fuori casa l'indirizzo locale non è
+raggiungibile. Un certificato autofirmato non risolve: il browser non lo considera valido.
+
+Servono quindi:
+
+- un **dominio** (anche un DNS dinamico) che punti all'IP di casa;
+- la **porta 443** del router inoltrata al server (anche la 80, se il certificato si convalida via HTTP);
+- un **reverse proxy** che gestisca il certificato.
+
+Queste istruzioni usano **[SWAG](https://github.com/linuxserver/docker-swag)** di LinuxServer.io (nginx con
+certificati Let's Encrypt automatici). Per installarlo segui la
+[sua documentazione](https://docs.linuxserver.io/general/swag/).
+
+L'app vuole un **sottodominio tutto suo** (`agenda.tuodominio.it`), non una sottocartella.
+
+## 3. Installazione con SWAG
+
+Parti da SWAG già funzionante. Il certificato deve comprendere il sottodominio `agenda`
+(`SUBDOMAINS=agenda,...` oppure `wildcard`).
+
+**a. La rete di SWAG.** Trova il nome e la sottorete:
+
+```bash
+docker network ls
+docker network inspect NOME-RETE -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}'
+```
+
+**b. `docker-compose.yml`** in una cartella nuova (non serve pubblicare porte):
+
+```yaml
+services:
+  agenda:
+    image: zedred/agenda-famiglia:latest
+    container_name: agenda-famiglia      # il nome usato nel file di SWAG
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - TZ=Europe/Rome
+    volumes:
+      - ./data:/data
+    networks:
+      - swag
+
+networks:
+  swag:
+    external: true
+    name: swag_default                   # il nome trovato al punto a
+```
+
+**c. `.env`** nella stessa cartella:
+
+```ini
+BASE_URL=https://agenda.tuodominio.it
+SECRET_KEY=
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:tu@example.it
+```
+
+```bash
+mkdir -p data && sudo chown -R 1000:1000 data                      # il container gira come utente 1000
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"      # copia in SECRET_KEY
+docker compose run --rm agenda python -m app.cli gen-vapid         # copia le due chiavi VAPID
+docker compose up -d
+```
+
+Se la sottorete di SWAG comincia con `192.168.` (e non con `172.` o `10.`), aggiungi al `.env`, con la tua
+sottorete: `FORWARDED_ALLOW_IPS=127.0.0.1,192.168.48.0/20`
+
+**d. Il file di configurazione di SWAG.** Salvalo come
+`swag/config/nginx/proxy-confs/agenda.subdomain.conf`:
+
+```nginx
+## Agenda Famiglia — copiare in swag/config/nginx/proxy-confs/agenda.subdomain.conf
+## Il container deve stare nella stessa rete docker di SWAG con nome agenda-famiglia.
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name agenda.*;
+
+    include /config/nginx/ssl.conf;
+
+    client_max_body_size 2m;
+
+    location / {
+        include /config/nginx/proxy.conf;
+        include /config/nginx/resolver.conf;
+        set $upstream_app agenda-famiglia;
+        set $upstream_port 8000;
+        set $upstream_proto http;
+        proxy_pass $upstream_proto://$upstream_app:$upstream_port;
+    }
+}
+```
+
+```bash
+docker restart swag
+```
+
+**e. Controlli.** `https://agenda.tuodominio.it/healthz` deve rispondere `"status":"ok"`. Poi, dal telefono
+**su rete mobile**, apri `https://agenda.tuodominio.it/admin/benvenuto`: **non** deve comparire il modulo per
+creare l'accesso. Se compare, ferma l'app e ricontrolla la sottorete.
+
+**f. Primo accesso:**
+
+```bash
+docker compose exec agenda python -m app.cli create-admin --email tu@example.it --name Mamma
+```
+
+## 4. Come si usa
+
+1. In **Persone e luoghi** inserisci bambini, adulti e indirizzi.
+2. In **Impegni fissi** inserisci scuola, sport e le altre attività.
+3. In **Organizza** scegli, giorno per giorno, chi porta, chi ritira e dove; poi **Pubblica e avvisa**.
+4. Manda a ogni persona il suo **link personale**: lo apre sul telefono, installa l'app e attiva i promemoria.
+
+Il link personale vale come una chiave: chi lo ha vede quella pagina. Puoi rigenerarlo in Persone e luoghi.
+
+## 5. Aggiornamenti e backup
+
+```bash
+docker compose exec agenda python -m app.cli backup   # c'è anche un backup automatico ogni notte
+docker compose pull && docker compose up -d
+```
+
+I backup sono in `/data/backups`.
+
+Dettagli e ripristino: [deploy/README.md](deploy/README.md).
 
 ## Sviluppo
 
@@ -78,8 +190,7 @@ python3.15 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-Python, FastAPI, SQLAlchemy, SQLite, Jinja2 e HTMX, senza passi di build per il frontend.
-Come funziona dentro: [docs/SVILUPPO.md](docs/SVILUPPO.md).
+Note tecniche: [docs/SVILUPPO.md](docs/SVILUPPO.md).
 
 ## Licenza
 

@@ -1,0 +1,23 @@
+# Prova in rete locale, senza SWAG né HTTPS.
+# Funzionano pannello admin e viste personali; notifiche push e installazione come app
+# richiedono HTTPS e si provano dopo, dietro SWAG.
+#
+#   docker compose -f docker-compose.lan.yml up -d
+#   apri http://IP-DEL-SERVER:48326/admin e crea il primo accesso
+services:
+  agenda:
+    image: zedred/agenda-famiglia:latest
+    container_name: agenda-famiglia-test
+    restart: unless-stopped
+    pull_policy: always
+    ports:
+      - "48326:8000"
+    environment:
+      - TZ=Europe/Rome
+      # Metti l'IP del server: serve per i link personali e i QR mostrati in Persone e luoghi
+      - BASE_URL=http://192.168.1.10:48326
+    volumes:
+      - agenda-test-data:/data
+
+volumes:
+  agenda-test-data:

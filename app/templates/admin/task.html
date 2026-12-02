@@ -1,0 +1,154 @@
+{% extends "admin/partial.html" if partial else "admin/layout.html" %}
+{% from "icons.html" import icon, pchip, kid_chip %}
+{% block title %}Modifica compito · Agenda Famiglia{% endblock %}
+{% block content %}
+{% set back = "/admin?w=" ~ week_param %}
+<div class="drawer-backdrop" data-close-drawer></div>
+<section class="panel" role="dialog" aria-modal="true" aria-labelledby="task-title">
+  <a class="back-link" href="{{ back }}" data-close-drawer>{{ icon("chevron-left", 22) }} Settimana</a>
+  <h1 class="adm-title" id="task-title">Modifica compito</h1>
+
+  <div class="summary-card">
+    {{ kid_chip(task.child) }}
+    <h2>{{ title }}</h2>
+    <p class="muted">{{ day | long_date }} · {{ task.time | hhmm }}{% if task.place %} · {% if place_maps %}<a href="{{ place_maps }}" target="_blank" rel="noopener noreferrer">{{ task.place.name }}</a>{% else %}{{ task.place.name }}{% endif %}{% endif %}</p>
+    {% if task.then_place %}<p class="muted">Poi: {{ task.then_place.name }}{% if task.then_place.address %}, {{ task.then_place.address }}{% endif %}</p>{% endif %}
+    {% if task.usual_time != task.time %}<p class="muted">Di solito alle {{ task.usual_time | hhmm }}</p>{% endif %}
+    {% if interruption %}<p class="notice">{{ icon("alert", 20) }} {{ interruption }}. Si adatta da solo all'evento.</p>
+    {% elif task.cancelled %}<p class="form-error">Non serve per questa data.</p>{% endif %}
+  </div>
+
+  <form method="post" action="/admin/compito/{{ tpl.id }}/{{ day.isoformat() }}" class="stack" id="task-form">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+
+    {% if task.variable_place %}
+    <fieldset class="choose" id="where">
+      <legend>Dove, {{ weekday }}?</legend>
+      <p class="muted small">Vale per tutto {{ "il pranzo" if is_meal else "il pomeriggio" }} di {{ task.child.name }} di quel giorno.</p>
+      {% if errors.where %}<p class="form-error">{{ errors.where }}</p>{% endif %}
+      <div class="person-grid">
+        {% if is_meal %}
+        <label class="person-opt state-free">
+          <input type="radio" name="where" value="canteen" {% if current_where == "canteen" %}checked{% endif %}>
+          <span class="avatar none">M</span>
+          <span class="opt-text"><b>Mensa</b><span class="avail">pranza a scuola</span></span>
+        </label>
+        {% endif %}
+        {% for pl in places %}
+        <label class="person-opt state-free">
+          <input type="radio" name="where" value="{{ pl.id }}" {% if current_where == pl.id | string %}checked{% endif %}>
+          <span class="avatar none">{{ icon("pin", 20) }}</span>
+          <span class="opt-text"><b>{{ pl.name }}</b>{% if pl.address %}<span class="avail">{{ pl.address }}</span>{% endif %}</span>
+        </label>
+        {% endfor %}
+        <label class="person-opt state-none">
+          <input type="radio" name="where" value="none" {% if current_where in ("none", "") %}checked{% endif %}>
+          <span class="avatar none">—</span>
+          <span class="opt-text"><b>Da decidere</b><span class="avail">nessun luogo</span></span>
+        </label>
+      </div>
+      <details class="other-person" {% if current_where == "new" %}open{% endif %}>
+        <summary>{{ icon("plus", 20) }} Altro luogo</summary>
+        <label class="person-opt new-opt">
+          <input type="radio" name="where" value="new" {% if current_where == "new" %}checked{% endif %}>
+          <span class="opt-text"><b>Nuovo luogo</b><span class="avail">resta tra i luoghi per le prossime volte</span></span>
+        </label>
+        <div class="two-cols">
+          <label class="field">Nome
+            <input type="text" name="new_place_name" value="{{ form.get('new_place_name', '') }}" autocomplete="off" placeholder="Casa della zia">
+            {% if errors.new_place_name %}<span class="form-error">{{ errors.new_place_name }}</span>{% endif %}
+          </label>
+          <label class="field">Indirizzo (facoltativo)
+            <input type="text" name="new_place_address" value="{{ form.get('new_place_address', '') }}" autocomplete="off">
+          </label>
+        </div>
+      </details>
+    </fieldset>
+    {% endif %}
+
+    <fieldset class="choose" id="who"{% if current_where == "canteen" %} hidden{% endif %}>
+      <legend>Chi lo fa?</legend>
+      {% if errors.assignee %}<p class="form-error">{{ errors.assignee }}</p>{% endif %}
+      <div class="person-grid">
+        {% for opt in options %}
+        <label class="person-opt state-{{ opt.state }}">
+          <input type="radio" name="assignee" value="{{ opt.person.id }}" data-name="{{ opt.person.short_label }}" {% if current == opt.person.id | string %}checked{% endif %}>
+          <span class="avatar" style="--av: {{ opt.person.color_hex }}">{{ initials(opt.person.name) }}</span>
+          <span class="opt-text"><b>{{ opt.person.name }}</b><span class="avail">{{ opt.text }}</span></span>
+        </label>
+        {% endfor %}
+        <label class="person-opt state-none">
+          <input type="radio" name="assignee" value="none" data-name="" {% if current == "none" %}checked{% endif %}>
+          <span class="avatar none">—</span>
+          <span class="opt-text"><b>Da decidere</b><span class="avail">resta da assegnare</span></span>
+        </label>
+      </div>
+      <details class="other-person" {% if current == "new" %}open{% endif %}>
+        <summary>{{ icon("plus", 20) }} Altra persona</summary>
+        <label class="person-opt new-opt">
+          <input type="radio" name="assignee" value="new" data-name="" {% if current == "new" %}checked{% endif %}>
+          <span class="opt-text"><b>Nuova persona</b><span class="avail">riceverà un link personale</span></span>
+        </label>
+        <div class="two-cols">
+          <label class="field">Nome
+            <input type="text" name="new_name" value="{{ form.get('new_name', '') }}" autocomplete="off">
+            {% if errors.new_name %}<span class="form-error">{{ errors.new_name }}</span>{% endif %}
+          </label>
+          <label class="field">Telefono (facoltativo)
+            <input type="tel" name="new_phone" value="{{ form.get('new_phone', '') }}" autocomplete="off">
+          </label>
+        </div>
+      </details>
+    </fieldset>
+
+    {% if day_until %}
+    <div class="two-cols">
+      <label class="field field-time">Dalle
+        <input type="time" name="time" value="{{ form.get('time') or (day_time | hhmm) }}" required>
+        {% if errors.time %}<span class="form-error">{{ errors.time }}</span>{% endif %}
+      </label>
+      <label class="field field-time">Fino alle
+        <input type="time" name="until_time" value="{{ form.get('until_time') or (day_until | hhmm) }}" required>
+        {% if errors.until_time %}<span class="form-error">{{ errors.until_time }}</span>{% endif %}
+      </label>
+    </div>
+    <p class="muted small">Gli orari cambiano solo per {{ weekday }} {{ day.day }}: gli altri giorni restano come sempre.</p>
+    {% else %}
+    <label class="field field-time">Orario
+      <input type="time" name="time" value="{{ form.get('time') or (day_time | hhmm) }}" required>
+      {% if errors.time %}<span class="form-error">{{ errors.time }}</span>{% endif %}
+    </label>
+    {% endif %}
+
+    <label class="field">Nota per chi accompagna
+      <textarea name="note" rows="3">{{ form.get("note") or (override.note if override and override.note else "") }}</textarea>
+    </label>
+
+    {% if published %}
+    <label class="check">
+      <input type="checkbox" name="notify" value="1" checked>
+      <span>Avvisa subito <b id="notify-names" data-old="{{ task.assignee.short_label if task.assignee else '' }}">{{ task.assignee.short_label if task.assignee else "chi è coinvolto" }}</b> con una notifica</span>
+    </label>
+    {% else %}
+    <p class="muted small">Settimana in bozza: gli avvisi partono quando la pubblichi.</p>
+    {% endif %}
+
+    {% if has_next_gap %}
+    <button class="btn btn-dark btn-block" type="submit" name="action" value="save_next">Salva e vai al prossimo da decidere</button>
+    <button class="btn btn-outline btn-block" type="submit" name="action" value="save">Salva</button>
+    {% else %}
+    <button class="btn btn-dark btn-block" type="submit" name="action" value="save">Salva</button>
+    {% endif %}
+    <a class="link-btn" href="{{ back }}" data-close-drawer>Annulla</a>
+
+    <div class="danger-zone">
+      {% if not task.cancelled %}
+      <button class="btn btn-danger" type="submit" name="action" value="cancel_task" formnovalidate>Non serve questa volta</button>
+      {% endif %}
+      {% if task.cancelled and not task.interrupted_by %}
+      <button class="btn btn-outline" type="submit" name="action" value="restore" formnovalidate>{{ icon("refresh", 20) }} Serve di nuovo</button>
+      {% endif %}
+    </div>
+  </form>
+</section>
+{% endblock %}

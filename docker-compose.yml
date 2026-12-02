@@ -1,0 +1,30 @@
+# Sviluppo e pubblicazione (questa macchina):
+#   scripts/publish.sh            # test, build e push su Docker Hub
+#   docker compose up -d --build  # prova locale (rete SWAG richiesta, vedi docker-compose.local.yml)
+# In produzione si usa deploy/docker-compose.yml, che scarica l'immagine senza il codice.
+services:
+  agenda:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zedred/agenda-famiglia:latest
+    container_name: agenda-famiglia
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Rome
+      - BASE_URL=${BASE_URL:-https://agenda.example.it}
+      - SECRET_KEY=${SECRET_KEY}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:admin@example.it}
+      - EINK_KEY=${EINK_KEY}
+      - API_KEY=${API_KEY:-}
+      - BACKUP_KEEP=${BACKUP_KEEP:-14}
+    volumes:
+      - ./data:/data
+    networks: [swag]
+
+networks:
+  swag:
+    external: true
+    name: ${SWAG_NETWORK_NAME:-swag}

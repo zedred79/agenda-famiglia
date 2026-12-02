@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon, kid_chip %}
+{% block head %}<link rel="manifest" href="{{ base }}/manifest.webmanifest">{% endblock %}
+{% block body_class %}helper{% endblock %}
+{% block body %}
+<div id="app" data-base="{{ base }}" data-vapid="{{ 'yes' if vapid else 'no' }}">
+<main class="wrap" id="main">
+  <header class="top">
+    <div>
+      <p class="kicker">{% block kicker %}{% endblock %}</p>
+      <h1 class="title">{% block heading %}{% endblock %}</h1>
+    </div>
+    <button type="button" class="notif-badge off" id="notif-badge" aria-label="Stato dei promemoria">
+      <span class="on-only">{{ icon("bell", 22) }} Attivi</span>
+      <span class="off-only">{{ icon("bell-off", 22) }} Non attivi</span>
+    </button>
+  </header>
+
+  <nav class="tabs" aria-label="Giorni">
+    <a href="{{ nav }}" {% if tab == "oggi" %}aria-current="page"{% endif %}>Oggi</a>
+    <a href="{{ nav }}/domani" {% if tab == "domani" %}aria-current="page"{% endif %}>Domani</a>
+    <a href="{{ nav }}/settimana" {% if tab == "settimana" %}aria-current="page"{% endif %}>Settimana</a>
+  </nav>
+
+  {% if others %}
+  {# Per i genitori: la giornata di tutti e le pagine degli altri, restando sulla stessa scheda #}
+  {% set suffix = {"domani": "/domani", "settimana": "/settimana"}.get(tab, "") %}
+  <nav class="people" aria-label="Gli altri">
+    <a class="pbtn" href="{{ base }}/tutti" {% if tab == "tutti" %}aria-current="page"{% endif %}>{{ icon("users", 20) }} Tutti</a>
+    {% for p in others %}
+    <a class="pbtn" href="{{ base }}/vedi/{{ p.id }}{{ suffix }}" style="--pc: {{ p.color_hex }}"
+       {% if viewing and viewing.id == p.id %}aria-current="page"{% endif %}><span class="dot" aria-hidden="true"></span>{{ p.short_label }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  {% if draft_alert %}
+  <a class="draft-alert" href="/admin/organizza?w={{ draft_alert.start.isoformat() }}">
+    {{ icon("bell", 22) }}
+    <span><b>{{ "Questa settimana" if draft_alert.this_week else "La settimana prossima" }} è ancora in bozza</b>
+    <span>{{ draft_alert.title }}: nessuno vede i compiti finché non la pubblichi.</span></span>
+    {{ icon("chevron-right", 22) }}
+  </a>
+  {% endif %}
+
+  {% if viewing %}
+  <p class="viewing">
+    <span>Stai guardando la pagina di <b>{{ viewing.name }}</b></span>
+    <a class="btn btn-dark btn-small" href="{{ base }}{{ suffix }}">Torna alla tua</a>
+  </p>
+  {% endif %}
+
+  <section class="install-card" id="install-card" hidden aria-labelledby="install-title">
+    <div class="install-head">
+      <span class="install-icon">{{ icon("install", 30) }}</span>
+      <h2 id="install-title">Metti l’agenda sul telefono</h2>
+    </div>
+    <p>Avrà la sua icona come le altre app e i promemoria arrivano meglio.</p>
+    <button type="button" class="btn btn-dark btn-block" id="install-btn">{{ icon("install", 22) }} Installa l’app</button>
+    <div class="install-help" id="install-help" role="status" hidden>
+      <p class="install-help-title">Come fare</p>
+      <ol id="install-steps"></ol>
+    </div>
+    <button type="button" class="link-btn" id="install-later">Non adesso</button>
+  </section>
+
+  <div class="push-banner" id="push-banner" hidden>
+    {{ icon("bell", 22) }}
+    <span>Vuoi i promemoria sul telefono?</span>
+    <button type="button" class="btn btn-dark btn-small" id="banner-enable">Attiva</button>
+    <button type="button" class="link-btn" id="banner-later">Non adesso</button>
+  </div>
+
+  <p class="offline" id="offline" hidden>{{ icon("offline", 22) }} Sei offline · aggiornato alle {{ generated }}</p>
+
+  {% block content %}{% endblock %}
+
+  {% if calls %}
+  <div class="calls">
+    {% for c in calls %}
+    <a class="btn btn-outline" href="tel:{{ c.tel }}">{{ icon("phone", 22) }} {{ c.label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <p class="updated">Aggiornato alle {{ generated }}</p>
+</main>
+
+<section class="onboarding" id="onboarding" hidden aria-labelledby="onb-title">
+  <div class="wrap">
+    <div class="bell-circle">{{ icon("bell", 64) }}</div>
+    <h1 class="title center" id="onb-title">Ricevi i promemoria</h1>
+    <p class="lead center">Ti avvisiamo la sera prima e {{ "mezz’ora" if me.notify_lead_minutes == 30 else me.notify_lead_minutes ~ " minuti" }} prima di ogni impegno. E subito, se cambia qualcosa.</p>
+    <button type="button" class="btn btn-dark btn-block" id="onb-enable">Attiva promemoria</button>
+    <p class="onb-msg" id="onb-msg" role="status" hidden></p>
+    <button type="button" class="link-btn" id="onb-later">Chiudi</button>
+
+    <h2 class="section center">Ecco come arrivano</h2>
+    <div class="notif-examples">
+      <div class="notif">
+        <p class="notif-app"><span class="app-dot">{{ icon("calendar", 16) }}</span> Agenda Famiglia · ieri 20:00</p>
+        <p class="notif-title">Domani, giovedì</p>
+        <p>12:30 ritiri {{ example_child }} a scuola · 16:45 a calcio · 18:15 ritiro da calcio</p>
+      </div>
+      <div class="notif">
+        <p class="notif-app"><span class="app-dot">{{ icon("calendar", 16) }}</span> Agenda Famiglia · 16:15</p>
+        <p class="notif-title">Tra 30 minuti</p>
+        <p>16:45 porti {{ example_child }} a calcio · Campo sportivo, Via dei Tigli 4</p>
+      </div>
+      <div class="notif notif-change">
+        <p class="notif-app"><span class="app-dot warn">{{ icon("alert", 16) }}</span> Agenda Famiglia · 11:02</p>
+        <p class="notif-title">Cambiamento per oggi</p>
+        <p>Alle 16:45 porti tu {{ example_child }} a calcio. Grazie!</p>
+      </div>
+    </div>
+  </div>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/js/push.js?v=4" defer></script>{% endblock %}

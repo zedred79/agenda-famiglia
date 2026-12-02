@@ -1,0 +1,14 @@
+.venv
+.git
+.github
+data
+.env
+**/__pycache__
+.pytest_cache
+*.docx
+Agenda Famiglia*
+tests
+docs
+deploy
+scripts
+docker-compose*.yml

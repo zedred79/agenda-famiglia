@@ -1,0 +1,97 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon %}
+{% from "admin/_macros.html" import person_select, place_select, type_select, err %}
+{% set v = form if form else {} %}
+{% block title %}{{ event.title or "Nuovo evento" }} · Agenda Famiglia{% endblock %}
+{% block content %}
+<a class="back-link" href="/admin?w={{ week_of }}">{{ icon("chevron-left", 22) }} Settimana</a>
+<h1 class="adm-title">{{ event.title or "Nuovo evento singolo" }}</h1>
+
+<form method="post" action="/admin/evento/{{ event.id or 'nuovo' }}" class="form-card stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="two-cols">
+    <label class="field">Bambino
+      <select name="child_id" required>
+        <option value="">—</option>
+        {% for c in children %}<option value="{{ c.id }}" {% if (v.get('child_id') or event.child_id | string) == c.id | string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+      {{ err(errors, "child_id") }}
+    </label>
+    <label class="field">Cosa
+      <input type="text" name="title" required value="{{ v.get('title', event.title or '') }}" placeholder="Visita pediatra, Torneo di calcio…">
+      {{ err(errors, "title") }}
+    </label>
+  </div>
+  <div class="two-cols">
+    <label class="field">Tipo {{ type_select("kind", KIND_LABELS, v.get('kind', event.kind)) }}</label>
+    <label class="field">Luogo {{ place_select("place_id", places, v.get('place_id', event.place_id)) }}</label>
+  </div>
+  <div class="three-cols">
+    <label class="field">Giorno <input type="date" name="date" required value="{{ v.get('date') or event.date.isoformat() }}"> {{ err(errors, "date") }}</label>
+    <label class="field">Inizio <input type="time" name="start_time" required value="{{ v.get('start_time') or (event.start_time | hhmm) }}"> {{ err(errors, "start_time") }}</label>
+    <label class="field">Fine (facoltativa) <input type="time" name="end_time" value="{{ v.get('end_time') or (event.end_time | hhmm if event.end_time else '') }}"> {{ err(errors, "end_time") }}</label>
+  </div>
+  <p class="hint">Se in quelle ore il bambino ha il pomeriggio o il pranzo, si interrompono da soli durante l'evento e riprendono dopo. Senza fine si conta un'ora.</p>
+  <label class="field">Note per chi accompagna
+    <textarea name="notes" rows="2">{{ v.get('notes', event.notes or '') }}</textarea>
+  </label>
+  {% if not event.id %}
+  <fieldset class="first-task">
+    <legend>Chi accompagna</legend>
+    <div class="three-cols">
+      <label class="field">Compito {{ type_select("task_type", TYPE_LABELS, v.get('task_type', 'accompany')) }} {{ err(errors, "task_type") }}</label>
+      <label class="field">Orario <input type="time" name="task_time" value="{{ v.get('task_time', '') }}"> <span class="hint">Vuoto = 15 minuti prima</span> {{ err(errors, "task_time") }}</label>
+      <label class="field">Persona {{ person_select("task_assignee_id", adults, v.get('task_assignee_id')) }}</label>
+    </div>
+    <span class="hint">Altri compiti (es. andata e ritiro separati) si aggiungono dopo aver creato l'evento.</span>
+  </fieldset>
+  {% endif %}
+  <div class="form-actions">
+    <button class="btn btn-dark" type="submit">{{ "Salva" if event.id else "Crea evento" }}</button>
+    <a class="link-btn" href="/admin">Annulla</a>
+  </div>
+</form>
+
+{% if event.id %}
+<h2 class="section-title">Compiti</h2>
+{% for t in tasks %}
+{% set terr = errors.get("task_" ~ t.id) or {} %}
+<form method="post" action="/admin/evento-compito/{{ t.id }}" class="form-card stack tpl-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="three-cols">
+    <label class="field">Compito {{ type_select("type", TYPE_LABELS, t.type) }}</label>
+    <label class="field">Orario <input type="time" name="time" required value="{{ t.time | hhmm }}"> {{ err(terr, "time") }}</label>
+    <label class="field">Persona {{ person_select("assignee_id", adults, t.assignee_id) }}</label>
+  </div>
+  <div class="three-cols">
+    <label class="field">Fino alle (solo "stare con") <input type="time" name="until_time" value="{{ t.until_time | hhmm if t.until_time else '' }}"> {{ err(terr, "until_time") }}</label>
+    <label class="field">Portare <input type="text" name="what_to_bring" value="{{ t.what_to_bring or '' }}"></label>
+    <label class="field">Dopo il ritiro, portare a {{ place_select("then_place_id", places, t.then_place_id, "Casa del bambino") }}</label>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-dark" type="submit">Salva compito</button>
+    <button class="btn btn-danger" type="submit" formaction="/admin/evento-compito/{{ t.id }}/elimina" formnovalidate>Elimina</button>
+  </div>
+</form>
+{% endfor %}
+{% set nerr = errors.get("new_task") or {} %}
+<form method="post" action="/admin/evento/{{ event.id }}/compiti/nuovo" class="form-card stack tpl-form new-tpl">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h3 class="card-title">{{ icon("plus", 20) }} Nuovo compito</h3>
+  <div class="three-cols">
+    <label class="field">Compito {{ type_select("type", TYPE_LABELS, v.get('type', 'pickup')) }} {{ err(nerr, "type") }}</label>
+    <label class="field">Orario <input type="time" name="time" required value="{{ v.get('time', '') }}"> {{ err(nerr, "time") }}</label>
+    <label class="field">Persona {{ person_select("assignee_id", adults, v.get('assignee_id')) }}</label>
+  </div>
+  <div class="form-actions"><button class="btn btn-outline" type="submit">Aggiungi compito</button></div>
+</form>
+
+<details class="danger-zone delete-box">
+  <summary class="btn btn-danger">Elimina evento</summary>
+  <form method="post" action="/admin/evento/{{ event.id }}/elimina">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn btn-danger" type="submit">Sì, elimina</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

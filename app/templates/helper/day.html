@@ -1,0 +1,86 @@
+{% extends "helper/layout.html" %}
+{% from "icons.html" import icon, kid_chip %}
+{% from "helper/_maps.html" import place_row %}
+{% block title %}{{ "Oggi" if is_today else "Domani" }} · Agenda Famiglia{% endblock %}
+{% block kicker %}{{ day.date | long_date }}{% endblock %}
+{% block heading %}{% if viewing and is_today %}{{ viewing.name }}{% elif is_today %}Ciao, {{ me.name }}{% else %}Domani{% endif %}{% endblock %}
+{% block content %}
+{% set nxt = day.next %}
+
+{% if nxt %}
+<article class="next-card" aria-label="Prossimo compito">
+  <div class="next-head">
+    <p class="next-when">
+      {%- if not is_today -%}Primo impegno
+      {%- elif nxt.status == "now" and nxt.until_time -%}In corso
+      {%- else -%}{{ relative(nxt.starts_at, now) }}{%- endif -%}
+    </p>
+    <div class="kids">{% for c in nxt.children %}{{ kid_chip(c) }}{% endfor %}</div>
+  </div>
+  <p class="next-time">{{ nxt.time | hhmm }}</p>
+  <h2 class="next-what">{{ nxt.text }}</h2>
+  {% if nxt.place_line %}<p class="next-line">{{ icon("pin") }} <span>{{ nxt.place_line }}</span></p>{% endif %}
+  {% if nxt.then_line %}<p class="next-line">{{ icon("arrow") }} <span>Poi: {{ nxt.then_line }}</span></p>{% endif %}
+  {% if nxt.what_to_bring %}<p class="next-line">{{ icon("bag") }} <span>Portare: {{ nxt.what_to_bring }}</span></p>{% endif %}
+  {% for n in nxt.notes %}<p class="next-line">{{ icon("note") }} <span>{{ n }}</span></p>{% endfor %}
+  {% if nxt.change %}<p class="changed">{{ icon("alert") }} {{ nxt.change }}</p>{% endif %}
+  {% if nxt.maps_url %}
+  <a class="btn btn-light btn-block" href="{{ nxt.maps_url }}" target="_blank" rel="noopener noreferrer">{{ icon("pin") }} Apri il percorso</a>
+  {% endif %}
+</article>
+{% endif %}
+
+{% if day.later %}
+<h2 class="section">Dopo</h2>
+{% for it in day.later %}
+<article class="task-card" style="--kid: {{ it.kid_color }}">
+  <p class="task-time">{{ it.time | hhmm }}</p>
+  <h3 class="task-what">{{ it.text }}</h3>
+  <div class="task-more">
+    {% if it.place %}{{ place_row(it.place, it.maps_url) }}{% endif %}
+    {% if it.then_place %}<p class="task-sub">{{ icon("arrow", 18) }} Poi: {{ it.then_place.name }}</p>{% endif %}
+    {% if it.what_to_bring %}<p class="task-sub">{{ icon("bag", 18) }} {{ it.what_to_bring }}</p>{% endif %}
+    {% for n in it.notes %}<p class="task-sub">{{ n }}</p>{% endfor %}
+    {% if it.change %}<p class="badge-changed">{{ icon("alert", 18) }} {{ it.change }}</p>{% endif %}
+  </div>
+</article>
+{% endfor %}
+{% endif %}
+
+{% if day.items and not nxt %}
+<div class="all-done">{{ icon("heart", 28) }}<p>{% if viewing %}Per oggi {{ viewing.short_label }} ha finito.{% else %}Per oggi hai finito. Grazie!{% endif %}</p></div>
+{% endif %}
+
+{% if day.done %}
+<h2 class="section">Già fatto</h2>
+{% for it in day.done %}
+<div class="done-row">
+  <span class="tick">{{ icon("check", 20) }}</span>
+  <span class="done-time">{{ it.time | hhmm }}</span>
+  <span>{{ it.text }}</span>
+</div>
+{% endfor %}
+{% endif %}
+
+{% if not day.items %}
+<div class="empty">
+  <span class="empty-ico">{{ icon("sun", 40) }}</span>
+  <h2>{{ "Oggi" if is_today else "Domani" }} niente impegni</h2>
+  {% if viewing %}<p>{{ viewing.short_label }} non ha compiti con i bambini.</p>
+  {% else %}<p>Nessun compito con i bambini. {{ "Goditi la giornata!" if is_today else "Ti avvisiamo se cambia qualcosa." }}</p>{% endif %}
+</div>
+{% if preview %}
+<h2 class="section">Prossimo impegno · {{ preview.date | long_date }}</h2>
+{% for it in preview.items %}
+<article class="task-card" style="--kid: {{ it.kid_color }}">
+  <p class="task-time">{{ it.time | hhmm }}</p>
+  <h3 class="task-what">{{ it.text }}</h3>
+  <div class="task-more">
+    {% if it.place %}{{ place_row(it.place, it.maps_url) }}{% endif %}
+    {% if it.change %}<p class="badge-changed">{{ icon("alert", 18) }} {{ it.change }}</p>{% endif %}
+  </div>
+</article>
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+.env
+
+# Materiale di progetto, solo in locale
+*.docx
+Agenda Famiglia*/

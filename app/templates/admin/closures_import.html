@@ -1,0 +1,43 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Importa chiusure · Agenda Famiglia{% endblock %}
+{% block content %}
+<a class="back-link" href="/admin/calendario">{{ icon("chevron-left", 22) }} Calendario scolastico</a>
+<h1 class="adm-title">Importa chiusure</h1>
+{% if not candidates %}
+<p class="muted">Il file non contiene eventi.</p>
+{% else %}
+<form method="post" action="/admin/calendario-import/conferma" class="stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="table-wrap">
+  <table class="plain-table">
+    <thead><tr><th scope="col">Importa</th><th scope="col">Cosa</th><th scope="col">Quando</th><th scope="col">Nota</th></tr></thead>
+    <tbody>
+    {% for it in candidates %}
+      {% set i = loop.index0 %}
+      <tr>
+        <td><input class="big-check" type="checkbox" name="pick" value="{{ i }}" {% if not it.dup and not it.past %}checked{% endif %} aria-label="Importa {{ it.c.label }}"></td>
+        <td><input type="hidden" name="label_{{ i }}" value="{{ it.c.label }}">{{ it.c.label }}</td>
+        <td><input type="hidden" name="from_{{ i }}" value="{{ it.c.date_from.isoformat() }}"><input type="hidden" name="to_{{ i }}" value="{{ it.c.date_to.isoformat() }}">
+          {% if it.c.date_from == it.c.date_to %}{{ it.c.date_from | long_date }}{% else %}{{ it.c.date_from | day_month }} – {{ it.c.date_to | day_month }} {{ it.c.date_to.year }}{% endif %}</td>
+        <td class="muted">{% if it.dup %}già presente{% elif it.past %}già passata{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="two-cols form-card">
+    <label class="field">Cosa si ferma
+      <select name="scope"><option value="school_only">Solo scuola (sport resta)</option><option value="all">Tutto</option></select>
+    </label>
+    <label class="field">Per
+      <select name="child_id"><option value="">Tutti i bambini</option>{% for ch in children %}<option value="{{ ch.id }}">{{ ch.name }}</option>{% endfor %}</select>
+    </label>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-dark" type="submit">Importa le selezionate</button>
+    <a class="link-btn" href="/admin/calendario">Annulla</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "helper/layout.html" %}
+{% from "icons.html" import icon, kid_chip %}
+{% from "helper/_maps.html" import place_row %}
+{% block title %}Settimana · Agenda Famiglia{% endblock %}
+{% block kicker %}{{ title_range }}{% endblock %}
+{% block heading %}{{ "La settimana prossima" if is_next else ("La settimana di " ~ viewing.short_label if viewing else "La tua settimana") }}{% endblock %}
+{% block content %}
+<p class="week-switch">
+  {% if is_next %}<a class="link" href="{{ nav }}/settimana?w={{ this_param }}">{{ icon("chevron-left", 18) }} Questa settimana</a>
+  {% else %}<a class="link" href="{{ nav }}/settimana?w={{ next_param }}">Settimana prossima {{ icon("chevron-right", 18) }}</a>{% endif %}
+</p>
+{% if not published %}
+<p class="notice">{{ icon("calendar", 20) }} Chi fa cosa {{ "la settimana prossima" if is_next else "questa settimana" }} non è ancora deciso: ti arriverà un avviso quando è pronto.</p>
+{% endif %}
+<ol class="week">
+{% for d in days %}
+  {% set wd = d.date.weekday() %}
+  {% set is_today = d.date == today %}
+  {% if wd == 6 and not d.items and not days[5].items and days[5].date != today and not is_today %}
+    {# domenica già mostrata insieme al sabato #}
+  {% elif wd == 5 and not d.items and not days[6].items and not is_today and days[6].date != today %}
+  <li class="day">
+    <div class="day-name"><span class="wd">{{ WEEKDAYS_SHORT[wd] | upper }}</span><span class="num">{{ d.date.day }}</span></div>
+    <div class="day-body"><p class="muted">Weekend libero</p><p class="small muted">anche domenica {{ days[6].date.day }}</p></div>
+  </li>
+  {% else %}
+  <li class="day{% if is_today %} today{% endif %}{% if d.date < today %} past{% endif %}"{% if is_today %} aria-current="date"{% endif %}>
+    <div class="day-name">
+      {% if is_today %}<span class="wd">OGGI</span><span class="num">{{ d.date.day }}</span><span class="wd2">{{ WEEKDAYS_SHORT[wd] | upper }}</span>
+      {% else %}<span class="wd">{{ WEEKDAYS_SHORT[wd] | upper }}</span><span class="num">{{ d.date.day }}</span>{% endif %}
+    </div>
+    <div class="day-body">
+      {% for it in d.items %}
+      <p class="week-item"><b>{{ it.time | hhmm }}</b> {{ it.text }}</p>
+      {% if it.place %}{{ place_row(it.place, it.maps_url) }}{% endif %}
+      {% if it.change %}<p class="badge-changed">{{ icon("alert", 18) }} Cambiato</p>{% endif %}
+      {% else %}
+      <p class="muted">Nessun impegno</p>
+      {% endfor %}
+      {% if d.items and d.date < today %}<p class="ok">Fatto</p>{% endif %}
+    </div>
+  </li>
+  {% endif %}
+{% endfor %}
+</ol>
+{% if not viewing %}
+<details class="feed-box">
+  <summary>{{ icon("calendar", 22) }} Vedi i compiti nel calendario del telefono</summary>
+  <p class="small">Su Google Calendar dal computer: <b>Altri calendari → Da URL</b> e incolla questo indirizzo. Si aggiorna da solo.</p>
+  <input class="link-input" type="text" readonly value="{{ feed_url }}" aria-label="Indirizzo del calendario">
+</details>
+{% endif %}
+<div class="week-summary">
+  {% if busy_days %}
+  {% if viewing %}<p>{{ viewing.short_label }} ha <b>{{ days_label(busy_days) }}</b> con i bambini.</p>
+  {% else %}<p>Questa settimana hai <b>{{ days_label(busy_days) }}</b> con i bambini. Ti avvisiamo la sera prima.</p>{% endif %}
+  {% else %}
+  <p>{% if viewing %}Questa settimana {{ viewing.short_label }} non ha impegni con i bambini.{% else %}Questa settimana non hai impegni con i bambini.{% endif %}</p>
+  {% endif %}
+</div>
+{% endblock %}

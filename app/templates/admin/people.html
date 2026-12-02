@@ -1,0 +1,104 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon, pchip, kid_chip %}
+{% block title %}Persone e luoghi · Agenda Famiglia{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="adm-title">Persone e luoghi</h1>
+  <div class="week-actions">
+    <a class="btn btn-outline" href="/admin/persone/nuova?kind=child">{{ icon("plus", 20) }} Bambino</a>
+    <a class="btn btn-dark" href="/admin/persone/nuova">{{ icon("plus", 20) }} Persona</a>
+  </div>
+</div>
+
+{% if msg %}<p class="flash" role="status">{{ msg }}</p>{% endif %}
+<h2 class="section-title">Adulti</h2>
+<div class="cards">
+{% for p in adults %}
+  <article class="card person-card{% if not p.active %} inactive{% endif %}" id="persona-{{ p.id }}">
+    <header class="card-head">
+      <span class="avatar" style="--av: {{ p.color_hex }}">{{ initials(p.name) }}</span>
+      <div>
+        <h3>{{ p.name }}{% if not p.active %} <span class="tag">disattivata</span>{% endif %}</h3>
+        <p class="muted">
+          {% if p.role == "admin" %}Genitore (admin){% elif p.role == "helper" %}Aiutante con link personale{% else %}Senza accesso{% endif %}
+          {% if p.phone %} · <a href="tel:{{ p.phone | replace(' ', '') }}">{{ p.phone }}</a>{% endif %}
+        </p>
+      </div>
+      <a class="btn btn-outline btn-small" href="/admin/persone/{{ p.id }}">Modifica</a>
+    </header>
+    {% if p.role != "none" %}
+    {% set r = push.get(p.id) %}
+    <p class="notif-state">
+      {% if r and r.failing %}<span class="state bad">{{ icon("alert", 18) }} Promemoria con problemi</span>
+      {% elif r and r.ok %}<span class="state good">{{ icon("bell", 18) }} Promemoria attivi</span>
+      {% else %}<span class="state off">{{ icon("bell-off", 18) }} Promemoria non attivi</span>{% endif %}
+      <span class="muted"> · {{ p.notify_lead_minutes }} min prima · sera alle {{ p.notify_evening_time | hhmm }}</span>
+    </p>
+    <div class="link-row">
+      <input class="link-input" type="text" readonly value="{{ personal_url(p) }}" aria-label="Link personale di {{ p.name }}">
+      <button type="button" class="btn btn-outline btn-small" data-copy="{{ personal_url(p) }}">{{ icon("copy", 18) }} Copia</button>
+    </div>
+    <div class="link-tools">
+      <details class="qr">
+        <summary>{{ icon("qr", 18) }} Mostra QR</summary>
+        <img src="/admin/persone/{{ p.id }}/qr.svg" alt="QR del link personale di {{ p.name }}" width="220" height="220" loading="lazy">
+        <p class="muted small">Inquadralo con la fotocamera del telefono di {{ p.name }}.</p>
+      </details>
+      <details class="regen">
+        <summary>{{ icon("refresh", 18) }} Rigenera link</summary>
+        <p class="small">Il link attuale smette di funzionare (anche l'app installata) e i promemoria vanno riattivati.</p>
+        <form method="post" action="/admin/persone/{{ p.id }}/token">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn btn-danger btn-small" type="submit">Sì, rigenera</button>
+        </form>
+      </details>
+      <form method="post" action="/admin/persone/{{ p.id }}/prova">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="btn btn-outline btn-small" {% if not (r and (r.ok or r.failing)) %}disabled title="Prima deve attivare i promemoria dal suo link"{% endif %}>{{ icon("bell", 18) }} Notifica di prova</button>
+      </form>
+    </div>
+    {% endif %}
+  </article>
+{% endfor %}
+</div>
+
+<h2 class="section-title">Bambini</h2>
+<div class="cards">
+{% for c in children %}
+  <article class="card person-card" id="persona-{{ c.id }}">
+    <header class="card-head">
+      {{ kid_chip(c) }}
+      <div>
+        <h3>{{ c.name }}</h3>
+        <p class="muted">Casa: {% if c.home_place_id and places_by_id.get(c.home_place_id) %}{{ places_by_id[c.home_place_id].name }}{% else %}non impostata{% endif %}</p>
+      </div>
+      <a class="btn btn-outline btn-small" href="/admin/persone/{{ c.id }}">Modifica</a>
+    </header>
+  </article>
+{% else %}
+  <p class="muted">Nessun bambino ancora.</p>
+{% endfor %}
+</div>
+
+<div class="page-head" id="luoghi">
+  <h2 class="section-title">Luoghi</h2>
+  <a class="btn btn-outline" href="/admin/luoghi/nuovo">{{ icon("plus", 20) }} Luogo</a>
+</div>
+<div class="table-wrap">
+<table class="plain-table">
+  <thead><tr><th scope="col">Nome</th><th scope="col">Indirizzo</th><th scope="col">Navigatore</th><th scope="col"><span class="sr-only">Azioni</span></th></tr></thead>
+  <tbody>
+  {% for pl in places %}
+    <tr>
+      <td><b>{{ pl.name }}</b>{% if pl.notes %}<br><span class="muted small">{{ pl.notes }}</span>{% endif %}</td>
+      <td>{{ pl.address or "—" }}</td>
+      <td><a href="{{ maps_url(pl) }}" target="_blank" rel="noopener noreferrer">{{ icon("pin", 18) }} {{ "Link Maps" if pl.maps_url else "Dall'indirizzo" }}</a></td>
+      <td><a class="btn btn-outline btn-small" href="/admin/luoghi/{{ pl.id }}">Modifica</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">Nessun luogo ancora.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

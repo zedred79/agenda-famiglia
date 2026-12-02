@@ -1,0 +1,42 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon %}
+{% set v = form if form else {} %}
+{% block title %}{{ place.name or "Nuovo luogo" }} · Agenda Famiglia{% endblock %}
+{% block content %}
+<a class="back-link" href="/admin/persone#luoghi">{{ icon("chevron-left", 22) }} Persone e luoghi</a>
+<h1 class="adm-title">{{ place.name or "Nuovo luogo" }}</h1>
+<form method="post" action="/admin/luoghi/{{ place.id or 'nuovo' }}" class="form-card stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label class="field">Nome
+    <input type="text" name="name" required value="{{ v.get('name', place.name or '') }}" placeholder="Campo sportivo">
+    {% if errors.name %}<span class="form-error">{{ errors.name }}</span>{% endif %}
+  </label>
+  <label class="field">Indirizzo
+    <input type="text" name="address" value="{{ v.get('address', place.address or '') }}" placeholder="Via dei Tigli 4, Città">
+    <span class="hint">Con città e numero civico il navigatore lo trova da solo.</span>
+  </label>
+  <label class="field">Link Google Maps (facoltativo)
+    <input type="url" name="maps_url" value="{{ v.get('maps_url', place.maps_url or '') }}" placeholder="https://maps.app.goo.gl/…">
+    <span class="hint">Serve solo se l'indirizzo non basta (ingresso laterale, parcheggio): in Google Maps tocca il punto → Condividi → Copia link.</span>
+    {% if errors.maps_url %}<span class="form-error">{{ errors.maps_url }}</span>{% endif %}
+  </label>
+  <label class="field">Note
+    <textarea name="notes" rows="2">{{ v.get('notes', place.notes or '') }}</textarea>
+  </label>
+  <div class="form-actions">
+    <button class="btn btn-dark" type="submit">Salva</button>
+    {% if test_url %}<a class="btn btn-outline" href="{{ test_url }}" target="_blank" rel="noopener noreferrer">{{ icon("pin", 20) }} Prova il percorso</a>{% endif %}
+    <a class="link-btn" href="/admin/persone#luoghi">Annulla</a>
+  </div>
+</form>
+{% if place.id %}
+<form method="post" action="/admin/luoghi/{{ place.id }}/elimina" class="danger-zone">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if used %}
+  <p class="muted small">Questo luogo è usato da attività o persone, quindi non si può eliminare.</p>
+  {% else %}
+  <button class="btn btn-danger" type="submit">Elimina luogo</button>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}

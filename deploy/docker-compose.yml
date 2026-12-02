@@ -1,0 +1,39 @@
+# Agenda Famiglia — produzione. Sul server servono solo questo file, .env e la cartella data.
+#
+# Prima installazione:
+#   mkdir -p data && sudo chown -R 1000:1000 data
+#   cp .env.example .env            # e compilalo (vedi commenti)
+#   docker compose run --rm agenda python -m app.cli gen-vapid   # chiavi per le notifiche → .env
+#   docker compose up -d
+#   apri /admin dalla rete di casa e crea il primo accesso (oppure: python -m app.cli create-admin)
+#
+# Aggiornamento: ./aggiorna.sh  (backup, pull, riavvio; le migrazioni partono da sole)
+services:
+  agenda:
+    image: zedred/agenda-famiglia:${AGENDA_TAG:-latest}
+    container_name: agenda-famiglia
+    restart: unless-stopped
+    pull_policy: always
+    env_file: .env
+    environment:
+      - TZ=Europe/Rome
+    volumes:
+      - ./data:/data
+    # Solo se vuoi raggiungerla anche senza SWAG (es. http://server:48326); altrimenti lascia commentato.
+    # ports:
+    #   - "${HOST_PORT:-48326}:8000"
+    networks:
+      - default
+      - swag_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+networks:
+  default: {}
+  swag_net:
+    # Rete esterna condivisa con SWAG: verifica il nome con `docker network ls`
+    external: true
+    name: ${SWAG_NETWORK_NAME:-swag_default}

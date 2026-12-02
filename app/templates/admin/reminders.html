@@ -1,0 +1,27 @@
+{% extends "admin/partial.html" if partial else "admin/layout.html" %}
+{% from "icons.html" import icon, pchip %}
+{% block title %}Promemoria · Agenda Famiglia{% endblock %}
+{% block content %}
+<div class="drawer-backdrop" data-close-drawer></div>
+<section class="panel" role="dialog" aria-modal="true" aria-labelledby="rem-title">
+  <a class="back-link" href="/admin" data-close-drawer>{{ icon("chevron-left", 22) }} Settimana</a>
+  <h1 class="adm-title" id="rem-title">Promemoria</h1>
+  <p class="muted">Attivi per {{ ok }} person{{ "a" if ok == 1 else "e" }} su {{ total }}.</p>
+  <ul class="rem-list">
+    {% for r in rows %}
+    <li>
+      {{ pchip(r.person) }}
+      {% if r.failing %}
+      <span class="state bad">{{ icon("alert", 18) }} Problema dal {{ r.failing[0].failing_since.strftime("%d/%m %H:%M") }}</span>
+      {% elif r.ok %}
+      <span class="state good">{{ icon("bell", 18) }} Attivi{% if r.ok > 1 %} su {{ r.ok }} dispositivi{% endif %}</span>
+      {% else %}
+      <span class="state off">{{ icon("bell-off", 18) }} Non attivi</span>
+      {% endif %}
+      <a class="link" href="/admin/persone#persona-{{ r.person.id }}">Link personale</a>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted small">Chi non li ha attivi deve aprire il proprio link e toccare "Attiva promemoria".</p>
+</section>
+{% endblock %}

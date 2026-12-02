@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block body_class %}admin{% endblock %}
+{% block body %}
+<header class="adm-top">
+  <a class="brand" href="/admin">Agenda Famiglia</a>
+  <nav class="adm-nav" aria-label="Sezioni">
+    <a href="/admin/organizza" {% if section == "organizza" %}aria-current="page"{% endif %}>Organizza</a>
+    <a href="/admin" {% if section == "settimana" %}aria-current="page"{% endif %}>Settimana</a>
+    <a href="/admin/settimana-tipo" {% if section == "tipo" %}aria-current="page"{% endif %}>Impegni fissi</a>
+    <a href="/admin/persone" {% if section == "persone" %}aria-current="page"{% endif %}>Persone e luoghi</a>
+    <a href="/admin/calendario" {% if section == "calendario" %}aria-current="page"{% endif %}>Calendario scolastico</a>
+  </nav>
+  <div class="adm-user">
+    <a class="my-link" href="{{ my_link }}" title="La tua vista personale">
+      <span class="avatar" style="--av: {{ me.color_hex }}">{{ initials(me.name) }}</span>
+      <span class="who">{{ me.name }}</span>
+    </a>
+    <form method="post" action="/admin/logout">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="icon-btn" type="submit" title="Esci" aria-label="Esci">{{ icon("logout", 22) }}</button>
+    </form>
+  </div>
+</header>
+<main class="adm-main">
+  {# Non dove la stessa settimana ha già la sua barra "Bozza" (Organizza e griglia) #}
+  {% if draft_alert and not (section in ("organizza", "settimana") and week_param == draft_alert.start.isoformat()) %}
+  <a class="draft-alert" href="/admin/organizza?w={{ draft_alert.start.isoformat() }}">
+    {{ icon("bell", 22) }}
+    <span><b>{{ "Questa settimana" if draft_alert.this_week else "La settimana prossima" }} è ancora in bozza</b>
+    <span>{{ draft_alert.title }}: chi aiuta non vede nessun compito finché non la pubblichi.</span></span>
+    {{ icon("chevron-right", 22) }}
+  </a>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+<div id="drawer" class="drawer" aria-live="polite"></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/htmx.min.js?v=402" defer></script>
+<script src="/static/js/admin.js?v=3" defer></script>
+{% endblock %}

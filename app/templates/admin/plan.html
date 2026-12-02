@@ -1,0 +1,68 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon, pchip, kid_chip %}
+{% block title %}Impegni fissi · Agenda Famiglia{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="adm-title">Impegni fissi</h1>
+  <div class="week-actions">
+    <a class="btn btn-outline" href="/admin/eventi">Eventi singoli</a>
+  </div>
+</div>
+<p class="muted lead-admin">Scuola, sport e tutto ciò che si ripete, con i compiti che comportano (portare, ritirare, pranzo, pomeriggio). Chi li fa lo decidi ogni settimana in <a class="link" href="/admin">Settimana</a>.</p>
+
+{% for block in by_child %}
+<section class="plan-child">
+  <div class="page-head">
+    <h2 class="section-title">{{ kid_chip(block.child) }} {{ block.child.name }}</h2>
+    <a class="btn btn-outline btn-small" href="/admin/attivita/nuova?child={{ block.child.id }}">{{ icon("plus", 18) }} Attività</a>
+  </div>
+  <div class="cards">
+  {% for it in block["items"] %}
+    {% set a = it.activity %}
+    <article class="card activity-card{% if not a.active %} inactive{% endif %}">
+      <header class="card-head">
+        <div>
+          {% set kind_label = KIND_LABELS.get(a.kind, a.kind) %}
+          <h3>{{ a.title }}{% if kind_label | lower != a.title | lower %} <span class="tag">{{ kind_label }}</span>{% endif %}{% if not a.active %} <span class="tag">disattivata</span>{% endif %}</h3>
+          <p class="muted">{{ it.rule_text }}{% if a.place_id and places_by_id.get(a.place_id) %} · {{ places_by_id[a.place_id].name }}{% elif a.kind in ("meal", "afternoon") %} · luogo deciso giorno per giorno{% endif %}</p>
+          <p class="muted small">Dal {{ a.dtstart_date | day_month }} {{ a.dtstart_date.year }}{% if a.until_date %} al {{ a.until_date | day_month }} {{ a.until_date.year }}{% endif %}</p>
+        </div>
+        <a class="btn btn-outline btn-small" href="/admin/attivita/{{ a.id }}">Modifica</a>
+      </header>
+      {% for pl in it.planned %}
+      <p class="planned">{{ icon("calendar", 18) }} Dal {{ pl.activity.dtstart_date | day_month }}: {{ pl.rule_text }}
+        <a class="link" href="/admin/attivita/{{ pl.activity.id }}">Modifica</a></p>
+      {% endfor %}
+      {% if it.templates %}
+      <ul class="tpl-list">
+        {% for tv in it.templates %}
+        <li>
+          <span class="tpl-time">{{ tv.time | hhmm }}{% if tv.until_time %}–{{ tv.until_time | hhmm }}{% endif %}</span>
+          <span>{{ TYPE_LABELS.get(tv.type, tv.type) }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="form-error">Nessun compito: aggiungi almeno andata o ritiro.</p>
+      {% endif %}
+    </article>
+  {% else %}
+    <p class="muted">Nessuna attività per {{ block.child.name }}.</p>
+  {% endfor %}
+  </div>
+  {% if block.ended %}
+  <details class="past-closures">
+    <summary>Attività terminate ({{ block.ended | length }})</summary>
+    <ul class="closure-list">
+      {% for a in block.ended %}
+      <li><div><b>{{ a.title }}</b><span class="muted">fino al {{ a.until_date | day_month }} {{ a.until_date.year }}</span></div>
+      <a class="btn btn-outline btn-small" href="/admin/attivita/{{ a.id }}">Apri</a></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% else %}
+<p class="muted">Prima aggiungi i bambini in <a class="link" href="/admin/persone">Persone e luoghi</a>.</p>
+{% endfor %}
+{% endblock %}

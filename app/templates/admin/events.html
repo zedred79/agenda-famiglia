@@ -1,0 +1,32 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon, pchip, kid_chip %}
+{% block title %}Eventi singoli · Agenda Famiglia{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1 class="adm-title">Eventi singoli</h1>
+  <a class="btn btn-dark" href="/admin/evento/nuovo">{{ icon("plus", 20) }} Evento singolo</a>
+</div>
+<p class="muted lead-admin">Visite, tornei, feste: cose che capitano una volta sola.</p>
+<div class="table-wrap">
+<table class="plain-table">
+  <thead><tr><th scope="col">Quando</th><th scope="col">Cosa</th><th scope="col">Chi accompagna</th><th scope="col"><span class="sr-only">Azioni</span></th></tr></thead>
+  <tbody>
+  {% for e in events %}
+    {% set ts = tasks_by_event[e.id] %}
+    <tr class="{{ 'past-row' if e.date < today else '' }}">
+      <td><b>{{ e.date | long_date }}</b><br><span class="muted">{{ e.start_time | hhmm }}{% if e.end_time %}–{{ e.end_time | hhmm }}{% endif %}</span></td>
+      <td>{% if persons.get(e.child_id) %}{{ kid_chip(persons[e.child_id]) }}{% endif %} {{ e.title }}</td>
+      <td>
+        {% for t in ts %}
+          {% if t.assignee_id and persons.get(t.assignee_id) %}{{ pchip(persons[t.assignee_id]) }}{% else %}<span class="pchip gap">Da assegnare</span>{% endif %}
+        {% else %}<span class="form-error">Nessun compito</span>{% endfor %}
+      </td>
+      <td><a class="btn btn-outline btn-small" href="/admin/evento/{{ e.id }}">Modifica</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="muted">Nessun evento negli ultimi 30 giorni o in programma.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

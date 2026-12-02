@@ -1,0 +1,42 @@
+{% extends "helper/layout.html" %}
+{% from "icons.html" import icon, kid_chip %}
+{% from "helper/_maps.html" import place_row %}
+{% block title %}Tutti · Agenda Famiglia{% endblock %}
+{% block kicker %}{{ day | long_date }}{% endblock %}
+{% block heading %}La giornata di tutti{% endblock %}
+{% block content %}
+<nav class="day-nav" aria-label="Giorno">
+  {% if prev_day %}<a class="day-arrow" href="{{ base }}/tutti?d={{ prev_day.isoformat() }}" aria-label="Giorno prima">{{ icon("chevron-left", 24) }}</a>{% else %}<span class="day-arrow"></span>{% endif %}
+  <a class="day-pill" href="{{ base }}/tutti" {% if day == today %}aria-current="page"{% endif %}>Oggi</a>
+  <a class="day-pill" href="{{ base }}/tutti?d={{ tomorrow.isoformat() }}" {% if day == tomorrow %}aria-current="page"{% endif %}>Domani</a>
+  {% if next_day %}<a class="day-arrow" href="{{ base }}/tutti?d={{ next_day.isoformat() }}" aria-label="Giorno dopo">{{ icon("chevron-right", 24) }}</a>{% else %}<span class="day-arrow"></span>{% endif %}
+</nav>
+
+{% if not published %}
+<p class="notice">{{ icon("calendar", 20) }} Chi fa cosa in questa settimana non è ancora pubblicato.</p>
+{% endif %}
+
+{% for it in items %}
+<article class="task-card all-row{% if it.status == 'done' %} is-done{% endif %}" style="--kid: {{ it.kid_color }}">
+  <p class="task-time">{{ it.time | hhmm }}</p>
+  <h3 class="task-what">{{ it.text }}</h3>
+  <div class="task-more">
+    {% if it.who %}
+    <p class="who"><a class="pchip" href="{{ base }}/vedi/{{ it.who.id }}" style="--pc: {{ it.who.color_hex }}; --pc-bg: {{ it.who.color_hex | tint }}; --pc-fg: {{ it.who.color_hex | ink }}"><span class="dot" aria-hidden="true"></span>{{ it.who.short_label }}</a></p>
+    {% elif it.is_canteen %}
+    {% elif published %}
+    <p class="badge-gap">{{ icon("alert", 18) }} Nessuno</p>
+    {% endif %}
+    {% if it.place %}{{ place_row(it.place, it.maps_url) }}{% elif it.missing_place and published %}<p class="badge-changed">{{ icon("alert", 18) }} Luogo da decidere</p>{% endif %}
+    {% if it.then_place %}<p class="task-sub">{{ icon("arrow", 18) }} Poi: {{ it.then_place.name }}</p>{% endif %}
+    {% if it.change %}<p class="badge-changed">{{ icon("alert", 18) }} {{ it.change }}</p>{% endif %}
+  </div>
+</article>
+{% else %}
+<div class="empty">
+  <span class="empty-ico">{{ icon("sun", 40) }}</span>
+  <h2>Niente impegni</h2>
+  <p>Nessun compito con i bambini in questo giorno.</p>
+</div>
+{% endfor %}
+{% endblock %}

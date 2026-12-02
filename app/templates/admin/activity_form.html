@@ -1,0 +1,171 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon, pchip %}
+{% from "admin/_macros.html" import person_select, place_select, type_select, err %}
+{% set v = form if form else {} %}
+{% block title %}{{ activity.title or "Nuova attività" }} · Agenda Famiglia{% endblock %}
+{% block content %}
+<a class="back-link" href="/admin/settimana-tipo">{{ icon("chevron-left", 22) }} Impegni fissi</a>
+<h1 class="adm-title">{{ activity.title or "Nuova attività" }}</h1>
+{% if rule_text %}<p class="muted">{{ rule_text }}</p>{% endif %}
+{% if is_past %}
+<p class="exc-note">{{ icon("alert", 18) }} Versione passata (fino al {{ activity.until_date | day_month }} {{ activity.until_date.year }}): modificarla corregge lo storico.</p>
+{% endif %}
+{% if previous or following %}
+<p class="muted small">
+  {% if previous %}Versione precedente: <a class="link" href="/admin/attivita/{{ previous.id }}">fino al {{ previous.until_date | day_month }}</a>{% endif %}
+  {% if previous and following %} · {% endif %}
+  {% if following %}Versione successiva: <a class="link" href="/admin/attivita/{{ following.id }}">dal {{ following.dtstart_date | day_month }}</a>{% endif %}
+</p>
+{% endif %}
+
+<form method="post" action="/admin/attivita/{{ activity.id or 'nuova' }}" class="form-card stack">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="two-cols">
+    <label class="field">Bambino
+      <select name="child_id" required>
+        <option value="">—</option>
+        {% for c in children %}<option value="{{ c.id }}" {% if (v.get('child_id') or activity.child_id | string) == c.id | string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+      {{ err(errors, "child_id") }}
+    </label>
+    <label class="field">Nome
+      <input type="text" name="title" required value="{{ v.get('title', activity.title or '') }}" placeholder="Calcio, Scuola, Pranzo…">
+      {{ err(errors, "title") }}
+    </label>
+  </div>
+  <div class="two-cols">
+    <label class="field">Tipo
+      {{ type_select("kind", KIND_LABELS, v.get('kind', activity.kind)) }}
+    </label>
+    <label class="field">Luogo
+      {{ place_select("place_id", places, v.get('place_id', activity.place_id)) }}
+      <span class="hint">Per pranzo e pomeriggio non serve: il luogo si sceglie giorno per giorno nella Settimana.
+        Manca? Aggiungilo in <a class="link" href="/admin/luoghi/nuovo">Persone e luoghi</a>.</span>
+    </label>
+  </div>
+
+  <fieldset>
+    <legend>Giorni</legend>
+    <div class="day-checks">
+      {% for wd in range(7) %}
+      <label class="day-check"><input type="checkbox" name="days" value="{{ wd }}" {% if wd in days %}checked{% endif %}> <span>{{ WEEKDAYS[wd][:3] | capitalize }}</span></label>
+      {% endfor %}
+    </div>
+    <label class="check small-check"><input type="checkbox" name="biweekly" {% if interval == 2 or v.get('biweekly') == 'on' %}checked{% endif %}> <span>Ogni due settimane</span></label>
+    <details class="advanced" {% if custom_rule or v.get('custom_rule') %}open{% endif %}>
+      <summary>Ricorrenza avanzata (RRULE)</summary>
+      <label class="field">Regola
+        <input type="text" name="custom_rule" value="{{ v.get('custom_rule', custom_rule) }}" placeholder="FREQ=MONTHLY;BYDAY=1SA">
+        <span class="hint">Se compilata sostituisce i giorni scelti sopra.</span>
+      </label>
+    </details>
+    {{ err(errors, "rule") }}
+  </fieldset>
+
+  <div class="two-cols">
+    <label class="field">Dalle
+      <input type="time" name="start_time" required value="{{ v.get('start_time') or (activity.start_time | hhmm) }}">
+    </label>
+    <label class="field">Alle
+      <input type="time" name="end_time" required value="{{ v.get('end_time') or (activity.end_time | hhmm) }}">
+    </label>
+  </div>
+  {{ err(errors, "time") }}
+  <div class="two-cols">
+    {% if started and not is_past %}
+    <label class="field">Le modifiche valgono dal
+      <input type="date" name="effective_from" min="{{ today.isoformat() }}" value="{{ v.get('effective_from') or today.isoformat() }}">
+      <span class="hint">Iniziata il {{ activity.dtstart_date | day_month }} {{ activity.dtstart_date.year }}: le settimane prima di questa data restano com'erano.</span>
+      {{ err(errors, "effective_from") }}
+    </label>
+    {% else %}
+    <label class="field">Dal giorno
+      <input type="date" name="dtstart_date" required value="{{ v.get('dtstart_date') or activity.dtstart_date.isoformat() }}">
+    </label>
+    {% endif %}
+    <label class="field">Fino al (facoltativo)
+      <input type="date" name="until_date" value="{{ v.get('until_date') or (activity.until_date.isoformat() if activity.until_date else '') }}">
+      {{ err(errors, "until_date") }}
+    </label>
+  </div>
+  <label class="field">Note
+    <textarea name="notes" rows="2">{{ v.get('notes', activity.notes or '') }}</textarea>
+  </label>
+  {% if activity.id and not started %}
+  <label class="check"><input type="checkbox" name="active" {% if activity.active %}checked{% endif %}> <span>Attiva</span></label>
+  {% elif not activity.id %}
+  <label class="check"><input type="checkbox" name="create_tasks" checked> <span>Crea i compiti tipici (andata 15 minuti prima e ritiro alla fine; pranzo; pomeriggio)</span></label>
+  {% endif %}
+  <div class="form-actions">
+    <button class="btn btn-dark" type="submit">{{ "Salva" if activity.id else "Crea attività" }}</button>
+    <a class="link-btn" href="/admin/settimana-tipo">Annulla</a>
+  </div>
+</form>
+
+{% if activity.id %}
+<h2 class="section-title" id="compiti">Compiti</h2>
+<p class="muted">Cosa c'è da fare per questa attività. Chi lo fa lo decidi ogni settimana in <a class="link" href="/admin">Settimana</a>.
+{% if started and not is_past %}Le modifiche valgono da oggi in poi: le settimane passate restano com'erano.{% endif %}</p>
+{% for t in templates %}
+{% set terr = errors.get("task_" ~ t.id) or {} %}
+<form method="post" action="/admin/compiti/{{ t.id }}" class="form-card stack tpl-form" id="compito-{{ t.id }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="three-cols">
+    <label class="field">Compito {{ type_select("type", TYPE_LABELS, t.type) }} {{ err(terr, "type") }}</label>
+    <label class="field">Orario <input type="time" name="time" required value="{{ t.time | hhmm }}"> {{ err(terr, "time") }}</label>
+    <label class="field">Fino alle (solo "stare con") <input type="time" name="until_time" value="{{ t.until_time | hhmm if t.until_time else '' }}"> {{ err(terr, "until_time") }}</label>
+  </div>
+  <label class="field">Portare
+    <input type="text" name="what_to_bring" value="{{ t.what_to_bring or '' }}" placeholder="borsa, borraccia…">
+  </label>
+  <div class="two-cols">
+    <label class="field">Luogo del compito
+      {{ place_select("place_override_id", places, t.place_override_id, "Quello scelto per il giorno" if variable_place else "Lo stesso dell'attività") }}
+    </label>
+    <label class="field">Dopo il ritiro, portare a
+      {{ place_select("then_place_id", places, t.then_place_id, "Pranzo o pomeriggio che segue, se no casa") }}
+      <span class="hint">Vale solo per i ritiri. Di solito va bene così: se subito dopo c'è il pranzo o il pomeriggio, segue il luogo scelto quel giorno.</span>
+    </label>
+  </div>
+  <div class="form-actions">
+    <button class="btn btn-dark" type="submit">Salva compito</button>
+    <button class="btn btn-danger" type="submit" formaction="/admin/compiti/{{ t.id }}/elimina" formnovalidate>Elimina compito</button>
+  </div>
+</form>
+{% endfor %}
+
+{% set nerr = errors.get("new_task") or {} %}
+<form method="post" action="/admin/attivita/{{ activity.id }}/compiti/nuovo" class="form-card stack tpl-form new-tpl">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h3 class="card-title">{{ icon("plus", 20) }} Nuovo compito</h3>
+  <div class="three-cols">
+    <label class="field">Compito {{ type_select("type", TYPE_LABELS, v.get('type', 'pickup')) }} {{ err(nerr, "type") }}</label>
+    <label class="field">Orario <input type="time" name="time" required value="{{ v.get('time', activity.end_time | hhmm) }}"> {{ err(nerr, "time") }}</label>
+    <label class="field">Fino alle (solo "stare con") <input type="time" name="until_time" value="{{ v.get('until_time', '') }}"> {{ err(nerr, "until_time") }}</label>
+  </div>
+  <label class="field">Portare <input type="text" name="what_to_bring" value="{{ v.get('what_to_bring', '') }}"></label>
+  <div class="form-actions"><button class="btn btn-outline" type="submit">Aggiungi compito</button></div>
+</form>
+
+{% if started and not is_past %}
+<form method="post" action="/admin/attivita/{{ activity.id }}/termina" class="form-card stack end-box">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h3 class="card-title">Termina l'attività</h3>
+  <p class="muted small">Non compare più da questa data in poi; le settimane precedenti restano com'erano.</p>
+  <label class="field field-time">Non c'è più dal
+    <input type="date" name="end_from" min="{{ today.isoformat() }}" value="{{ today.isoformat() }}">
+    {{ err(errors, "end_from") }}
+  </label>
+  <div class="form-actions"><button class="btn btn-outline" type="submit">Termina</button></div>
+</form>
+{% endif %}
+<details class="danger-zone delete-box">
+  <summary class="btn btn-danger">Elimina del tutto</summary>
+  <form method="post" action="/admin/attivita/{{ activity.id }}/elimina">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <p class="small">Sparisce anche dal passato, con tutte le sue versioni e i suoi compiti. Serve per le attività create per errore{% if started %}; per smettere da oggi usa "Termina"{% endif %}.</p>
+    <button class="btn btn-danger" type="submit">Sì, elimina del tutto</button>
+  </form>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,149 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon, pchip, kid_chip %}
+{% block title %}Settimana {{ title }} · Agenda Famiglia{% endblock %}
+{% block content %}
+<div class="week-head">
+  <div class="week-nav">
+    <a class="icon-btn boxed" href="/admin?w={{ prev }}" aria-label="Settimana precedente">{{ icon("chevron-left") }}</a>
+    <h1 class="adm-title">{{ title }}</h1>
+    <a class="icon-btn boxed" href="/admin?w={{ next }}" aria-label="Settimana successiva">{{ icon("chevron-right") }}</a>
+    {% if not this_week %}<a class="link" href="/admin">Torna a oggi</a>{% endif %}
+  </div>
+  <div class="week-actions">
+    <a class="btn btn-dark" href="/admin/organizza?w={{ week_param }}">Organizza giorno per giorno</a>
+    <a class="btn btn-outline" href="/admin/settimana-tipo">Impegni fissi</a>
+    <a class="btn btn-outline" href="/admin/evento/nuovo?day={{ today.isoformat() if this_week else week_param }}">{{ icon("plus", 20) }} Evento singolo</a>
+  </div>
+</div>
+
+{% if msg %}<p class="flash" role="status">{{ msg }}</p>{% endif %}
+
+{% if upcoming and not (draft_alert and draft_alert.start == upcoming.start) %}
+<a class="plan-next" href="/admin/organizza?w={{ upcoming.start.isoformat() }}">
+  {{ icon("calendar", 22) }}
+  <span><b>Settimana prossima da pianificare</b>
+  <span class="muted">{% if upcoming.open %}{{ upcoming.open }} cos{{ "a" if upcoming.open == 1 else "e" }} da decidere{% else %}tutto deciso, manca la pubblicazione{% endif %}</span></span>
+  {{ icon("chevron-right", 22) }}
+</a>
+{% endif %}
+
+{% if not is_past %}
+<section class="plan-bar{% if not plan %} draft{% endif %}" aria-label="Pianificazione">
+  <div class="plan-state">
+    {% if plan %}
+    <b>{{ icon("check", 20) }} Pubblicata</b>
+    <span class="muted">{{ plan.published_at | long_date }} alle {{ plan.published_at | hhmm }} · le modifiche sono subito visibili</span>
+    {% else %}
+    <b>Bozza</b>
+    <span class="muted">Chi aiuta non la vede finché non la pubblichi · decisi {{ grid.assigned }} compiti su {{ grid.total }}</span>
+    {% endif %}
+  </div>
+  <div class="plan-actions">
+    {% if grid.gaps.count or grid.places.count %}
+    <form method="post" action="/admin/settimana/{{ week_param }}/copia">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-outline" type="submit">{{ icon("refresh", 20) }} Copia settimana scorsa</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/admin/settimana/{{ week_param }}/pubblica">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn {{ 'btn-outline' if plan else 'btn-dark' }}" type="submit">{{ icon("bell", 20) }} {{ "Rimanda il riepilogo" if plan else "Pubblica e avvisa" }}</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+<div class="status-bar">
+  {% if grid.gaps.count %}
+  <span class="pill pill-gap">{{ icon("alert", 20) }} {{ grid.gaps.count }} compit{{ "o" if grid.gaps.count == 1 else "i" }} da assegnare{{ grid.gaps.day_suffix }}</span>
+  {% endif %}
+  {% if grid.conflicts.count %}
+  <span class="pill pill-conflict">{{ grid.conflicts.count }} conflitt{{ "o" if grid.conflicts.count == 1 else "i" }}{{ grid.conflicts.day_suffix }}</span>
+  {% endif %}
+  {% if grid.exceptions %}
+  <span class="pill pill-exc">{{ grid.exceptions }} imprevist{{ "o" if grid.exceptions == 1 else "i" }}</span>
+  {% endif %}
+  {% if grid.places.count %}
+  <span class="pill pill-gap">{{ icon("pin", 20) }} {{ grid.places.count }} luog{{ "o" if grid.places.count == 1 else "hi" }} da decidere{{ grid.places.day_suffix }}</span>
+  {% endif %}
+  {% if not grid.gaps.count and not grid.places.count and not grid.conflicts.count %}
+  <span class="pill pill-ok">{{ icon("check", 20) }} Tutto assegnato</span>
+  {% endif %}
+  <a class="pill {{ 'pill-ok' if push_ok == push_total else 'pill-warn' }}" href="/admin/promemoria"
+     hx-get="/admin/promemoria" hx-target="#drawer" hx-swap="innerHTML">
+    {{ icon("bell", 20) }} Promemoria attivi per {{ push_ok }} person{{ "a" if push_ok == 1 else "e" }} su {{ push_total }}
+  </a>
+</div>
+
+{% if grid.events %}
+<section class="events-strip" aria-label="Eventi singoli">
+  <h2 class="strip-label"><a href="/admin/eventi">Eventi singoli</a></h2>
+  {% for e in grid.events %}
+  <a class="event-chip{% if e.gap %} gap{% endif %}" href="/admin/evento/{{ e.event.id }}"><b>{{ e.day }} · {{ e.time }}</b> {{ e.child.name if e.child else "" }} · {{ e.event.title }} · {{ e.who }}</a>
+  {% endfor %}
+</section>
+{% endif %}
+
+<div class="grid-wrap">
+<table class="week-grid">
+  <thead>
+    <tr>
+      <th scope="col" class="row-head"><span class="sr-only">Compito</span></th>
+      {% for d in grid.days %}
+      <th scope="col" class="{{ 'today' if d == today else '' }}">{{ short_wd(d) }}{% if d == today %} · oggi{% endif %}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  {% for block in grid.blocks %}
+  <tbody>
+    <tr class="child-row">
+      <th colspan="{{ grid.days | length + 1 }}" scope="rowgroup">
+        <span class="child-name">{{ block.child.name | upper }}</span>{% if block.subtitle %} · {{ block.subtitle }}{% endif %}
+      </th>
+    </tr>
+    {% for row in block.rows %}
+    <tr>
+      <th scope="row" class="row-head">{{ row.label }}</th>
+      {% for d in grid.days %}
+      {% set cell = row.cells.get(d) %}
+      <td class="{{ 'today' if d == today else '' }}{% if cell and cell.conflict %} conflict{% elif cell and cell.exception %} exception{% endif %}">
+        {% if cell and cell.tasks %}
+          {% if cell.variable_place and not cell.canteen %}
+          {% if cell.place %}<p class="cell-place">{{ icon("pin", 16) }} {{ cell.place.name }}</p>
+          {% elif cell.missing_place %}<p class="cell-place missing">{{ icon("pin", 16) }} Dove?</p>{% endif %}
+          {% endif %}
+          {% for t in cell.tasks %}
+          {% set url = "/admin/compito/" ~ t.template_id ~ "/" ~ t.date.isoformat() %}
+          <a class="cell-task" href="{{ url }}" hx-get="{{ url }}" hx-target="#drawer" hx-swap="innerHTML">
+            {% set tl = time_label(t) %}
+            {% if tl %}<span class="cell-time">{{ tl }}</span>{% endif %}
+            {% if t.cancelled %}<span class="pchip cancelled">Non serve</span>
+            {% elif t.assignee %}{{ pchip(t.assignee) }}
+            {% elif t.is_canteen %}<span class="pchip canteen">Mensa</span>
+            {% else %}<span class="pchip gap">Da assegnare</span>{% endif %}
+          </a>
+          {% endfor %}
+          {% if cell.conflict %}<p class="cell-flag flag-conflict">Conflitto</p>
+          {% elif cell.exception %}<p class="cell-flag flag-exc">{{ cell.exception }}</p>{% endif %}
+        {% else %}
+          <span class="none" aria-label="Nessun compito">—</span>
+        {% endif %}
+      </td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% else %}
+  <tbody><tr><td colspan="{{ grid.days | length + 1 }}" class="empty-grid">Nessuna attività ancora. Aggiungi i bambini in <a href="/admin/persone">Persone e luoghi</a> e poi gli <a href="/admin/settimana-tipo">impegni fissi</a>.</td></tr></tbody>
+  {% endfor %}
+</table>
+</div>
+
+{% if grid.load %}
+<section class="legend" aria-label="Compiti nella settimana">
+  <h2 class="strip-label">Compiti nella settimana</h2>
+  {% for p, n in grid.load %}{{ pchip(p, suffix=n) }}{% endfor %}
+</section>
+{% endif %}
+{% if open_url %}<div hidden hx-get="{{ open_url }}" hx-trigger="load" hx-target="#drawer" hx-swap="innerHTML"></div>{% endif %}
+{% endblock %}

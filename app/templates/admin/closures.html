@@ -1,0 +1,88 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon, kid_chip %}
+{% from "admin/_macros.html" import err %}
+{% set v = form if form else {} %}
+{% set c = editing %}
+{% block title %}Calendario scolastico · Agenda Famiglia{% endblock %}
+{% block content %}
+<h1 class="adm-title">Calendario scolastico</h1>
+<p class="muted lead-admin">Vacanze, ponti e chiusure. "Solo scuola" sospende scuola, pranzi e pomeriggi; sport e altre attività restano.</p>
+
+<div class="two-panels">
+<section>
+  <h2 class="section-title">{{ "Modifica chiusura" if c else "Nuova chiusura" }}</h2>
+  <form method="post" action="/admin/calendario/{{ c.id if c else 'nuova' }}" class="form-card stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="field">Cosa
+      <input type="text" name="label" required value="{{ v.get('label', c.label if c else '') }}" placeholder="Vacanze di Natale">
+      {{ err(errors, "label") }}
+    </label>
+    <div class="two-cols">
+      <label class="field">Dal <input type="date" name="date_from" required value="{{ v.get('date_from') or (c.date_from.isoformat() if c else '') }}"> {{ err(errors, "date_from") }}</label>
+      <label class="field">Al (incluso) <input type="date" name="date_to" value="{{ v.get('date_to') or (c.date_to.isoformat() if c else '') }}"> {{ err(errors, "date_to") }}</label>
+    </div>
+    <div class="two-cols">
+      <label class="field">Cosa si ferma
+        {% set scope = v.get('scope', c.scope if c else 'school_only') %}
+        <select name="scope">
+          <option value="school_only" {% if scope == "school_only" %}selected{% endif %}>Solo scuola (sport resta)</option>
+          <option value="all" {% if scope == "all" %}selected{% endif %}>Tutto</option>
+        </select>
+      </label>
+      <label class="field">Per
+        {% set who = v.get('child_id', c.child_id | string if c and c.child_id else '') %}
+        <select name="child_id">
+          <option value="">Tutti i bambini</option>
+          {% for ch in children %}<option value="{{ ch.id }}" {% if who == ch.id | string %}selected{% endif %}>{{ ch.name }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-dark" type="submit">{{ "Salva" if c else "Aggiungi" }}</button>
+      {% if c %}<a class="link-btn" href="/admin/calendario">Annulla</a>
+      <button class="btn btn-danger" type="submit" formaction="/admin/calendario/{{ c.id }}/elimina" formnovalidate>Elimina</button>{% endif %}
+    </div>
+  </form>
+
+  <h2 class="section-title">Importa da file ICS</h2>
+  <form method="post" action="/admin/calendario-import" enctype="multipart/form-data" class="form-card stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="field">File del calendario regionale (.ics)
+      <input type="file" name="file" accept=".ics,text/calendar" required>
+      <span class="hint">Vedrai l'elenco e sceglierai cosa importare.</span>
+    </label>
+    {{ err(errors, "import") }}
+    <div class="form-actions"><button class="btn btn-outline" type="submit">Leggi il file</button></div>
+  </form>
+</section>
+
+<section>
+  <h2 class="section-title">In programma</h2>
+  <ul class="closure-list">
+    {% for cl in upcoming %}
+    <li class="{{ 'now' if cl.date_from <= today <= cl.date_to else '' }}">
+      <div>
+        <b>{{ cl.label }}</b>
+        <span class="muted">{% if cl.date_from == cl.date_to %}{{ cl.date_from | long_date }}{% else %}{{ cl.date_from | day_month }} – {{ cl.date_to | day_month }} {{ cl.date_to.year }}{% endif %}</span>
+        <span class="small">{{ "Tutto sospeso" if cl.scope == "all" else "Solo scuola" }}{% if cl.child_id and persons.get(cl.child_id) %} · {{ persons[cl.child_id].name }}{% endif %}{% if cl.date_from <= today <= cl.date_to %} · in corso{% endif %}</span>
+      </div>
+      <a class="btn btn-outline btn-small" href="/admin/calendario/{{ cl.id }}">Modifica</a>
+    </li>
+    {% else %}
+    <li class="muted">Nessuna chiusura in programma.</li>
+    {% endfor %}
+  </ul>
+  {% if past %}
+  <details class="past-closures">
+    <summary>Passate ({{ past | length }})</summary>
+    <ul class="closure-list">
+      {% for cl in past | reverse %}
+      <li><div><b>{{ cl.label }}</b><span class="muted">{{ cl.date_from | day_month }} – {{ cl.date_to | day_month }} {{ cl.date_to.year }}</span></div>
+      <a class="btn btn-outline btn-small" href="/admin/calendario/{{ cl.id }}">Modifica</a></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "admin/layout.html" %}
+{% from "icons.html" import icon, kid_chip %}
+{% block title %}Organizza {{ title }} · Agenda Famiglia{% endblock %}
+{% block content %}
+<div class="week-head">
+  <div class="week-nav">
+    <a class="icon-btn boxed" href="/admin/organizza?w={{ prev }}" aria-label="Settimana precedente">{{ icon("chevron-left") }}</a>
+    <h1 class="adm-title">{{ title }}</h1>
+    <a class="icon-btn boxed" href="/admin/organizza?w={{ next }}" aria-label="Settimana successiva">{{ icon("chevron-right") }}</a>
+  </div>
+  <div class="week-actions">
+    <a class="btn btn-outline" href="/admin?w={{ week_param }}">Vista griglia</a>
+  </div>
+</div>
+
+{% if msg %}<p class="flash" role="status">{{ msg }}</p>{% endif %}
+
+{% if not is_past %}
+<section class="plan-bar{% if not plan %} draft{% endif %}" aria-label="Pianificazione">
+  <div class="plan-state">
+    {% if plan %}
+    <b>{{ icon("check", 20) }} Pubblicata</b>
+    <span class="muted">le modifiche sono subito visibili a chi aiuta</span>
+    {% else %}
+    <b>Bozza</b>
+    <span class="muted">Chi aiuta non la vede finché non la pubblichi · decisi {{ grid.assigned }} su {{ grid.total }}</span>
+    {% endif %}
+  </div>
+  <div class="plan-actions">
+    {% if grid.gaps.count or grid.places.count %}
+    <form method="post" action="/admin/settimana/{{ week_param }}/copia">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn btn-outline" type="submit">{{ icon("refresh", 20) }} Copia settimana scorsa</button>
+    </form>
+    {% endif %}
+    <form method="post" action="/admin/settimana/{{ week_param }}/pubblica">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button class="btn {{ 'btn-outline' if plan else 'btn-dark' }}" type="submit">{{ icon("bell", 20) }} {{ "Rimanda il riepilogo" if plan else "Pubblica e avvisa" }}</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+<form method="post" action="/admin/organizza?w={{ week_param }}" class="plan-form">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for d in days %}
+  {% if d.activities or d.date.weekday() < 5 %}
+  <section class="plan-day{% if d.date == today %} today{% endif %}{% if d.date < today %} past{% endif %}" id="giorno-{{ d.date.isoformat() }}">
+    <h2 class="plan-day-title">{{ d.date | long_date }}{% if d.date == today %} · oggi{% endif %}
+      {% if d.open %}<span class="pill pill-gap">{{ d.open }} da decidere</span>{% elif d.activities %}<span class="pill pill-ok">{{ icon("check", 18) }} deciso</span>{% endif %}
+    </h2>
+    {% for a in d.activities %}
+    <div class="plan-act">
+      <div class="plan-act-head">
+        {{ kid_chip(a.child) }}
+        <b>{{ a.title }}</b>
+        <span class="muted">{{ a.span }}{% if a.place and not a.place_field %} · {{ a.place.name }}{% endif %}</span>
+        {% if a.event_id %}<a class="link small" href="/admin/evento/{{ a.event_id }}">evento</a>{% endif %}
+        {% if a.activity_id and d.date >= today %}
+        {% set ref = a.activity_id ~ "_" ~ d.date.isoformat() %}
+        {% if a.skipped %}
+        <button class="skip-btn" type="submit" name="unskip" value="{{ ref }}">C’è di nuovo</button>
+        {% else %}
+        <button class="skip-btn" type="submit" name="skip" value="{{ ref }}">Non c’è questa volta</button>
+        {% endif %}
+        {% endif %}
+      </div>
+      {% if a.skipped %}
+      <p class="muted plan-note">Non c’è questa volta: nessuno da assegnare.</p>
+      {% else %}
+      {% if a.place_field %}
+      {% set cur = "canteen" if a.canteen else (a.place.id | string if a.place else "none") %}
+      <label class="plan-row">
+        <span class="plan-label">{{ icon("pin", 18) }} Dove</span>
+        <select name="{{ a.place_field }}" class="{{ 'empty' if cur == 'none' else '' }}">
+          <option value="none" {% if cur == "none" %}selected{% endif %}>— da decidere</option>
+          {% if a.is_meal %}<option value="canteen" {% if cur == "canteen" %}selected{% endif %}>Mensa</option>{% endif %}
+          {% for pl in places %}
+          <option value="{{ pl.id }}" {% if cur == pl.id | string %}selected{% endif %}>{{ pl.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      {% if a.canteen %}
+      <p class="muted small plan-note">In mensa: nessuno da assegnare.</p>
+      {% else %}
+      {% for r in a.rows %}
+      {% set t = r.task %}
+      {% if t.cancelled %}
+      <p class="plan-row">
+        <span class="plan-label">{{ r.label }}</span>
+        <a class="pchip cancelled" href="/admin/compito/{{ t.template_id }}/{{ t.date.isoformat() }}">Non serve</a>
+      </p>
+      {% else %}
+      {% set cur = t.assignee.id | string if t.assignee else "none" %}
+      <label class="plan-row">
+        <span class="plan-label">{{ r.label }}{% if t.then_place %}<span class="muted small"> · poi {{ t.then_place.name }}</span>{% endif %}</span>
+        <select name="{{ r.field }}" class="{{ 'empty' if cur == 'none' else '' }}">
+          <option value="none" {% if cur == "none" %}selected{% endif %}>— da decidere</option>
+          {% for opt in r.options %}
+          <option value="{{ opt.person.id }}" {% if cur == opt.person.id | string %}selected{% endif %}>{{ opt.person.name }}{% if opt.state != "free" %} · {{ opt.text[:1] | lower }}{{ opt.text[1:] }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="muted">Nessun impegno.</p>
+    {% endfor %}
+    {% if d.activities %}
+    <div class="plan-day-save"><button class="btn btn-outline" type="submit" name="day" value="{{ d.date.isoformat() }}">Salva</button></div>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% endfor %}
+  <div class="plan-savebar">
+    <button class="btn btn-dark btn-block" type="submit">Salva tutta la settimana</button>
+  </div>
+</form>
+<p class="muted small">Se un impegno quel giorno non c’è usa «Non c’è questa volta». Per annullare un solo compito, cambiare orario o lasciare una nota usa la <a class="link" href="/admin?w={{ week_param }}">vista griglia</a>. I luoghi nuovi si aggiungono in <a class="link" href="/admin/luoghi/nuovo">Persone e luoghi</a>.</p>
+{% endblock %}

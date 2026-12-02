@@ -1,0 +1,8 @@
+{# Luogo in una riga: solo il nome, e un pulsante per la navigazione #}
+{% from "icons.html" import icon %}
+{% macro place_row(place, url, prefix="") -%}
+<p class="place-row">
+  <span class="place-name">{{ icon("pin", 18) }} {{ prefix }}{{ place.name }}</span>
+  {% if url %}<a class="map-btn" href="{{ url }}" target="_blank" rel="noopener noreferrer" aria-label="Mappa per {{ place.name }}">Mappa</a>{% endif %}
+</p>
+{%- endmacro %}

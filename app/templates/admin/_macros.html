@@ -1,0 +1,31 @@
+{# Controlli dei form condivisi da settimana tipo ed eventi singoli #}
+{% macro person_select(name, people, selected, none_label="Nessuno (da assegnare)", extra=None) -%}
+<select name="{{ name }}">
+  {% if extra %}<option value="{{ extra[0] }}" {% if selected == extra[0] %}selected{% endif %}>{{ extra[1] }}</option>{% endif %}
+  <option value="none" {% if selected in (None, "none", "") %}selected{% endif %}>{{ none_label }}</option>
+  {% for p in people %}
+  <option value="{{ p.id }}" {% if selected | string == p.id | string %}selected{% endif %}>{{ p.name }}</option>
+  {% endfor %}
+</select>
+{%- endmacro %}
+
+{% macro place_select(name, places, selected, empty_label="—") -%}
+<select name="{{ name }}">
+  <option value="">{{ empty_label }}</option>
+  {% for pl in places %}
+  <option value="{{ pl.id }}" {% if selected | string == pl.id | string %}selected{% endif %}>{{ pl.name }}{% if pl.address %} · {{ pl.address }}{% endif %}</option>
+  {% endfor %}
+</select>
+{%- endmacro %}
+
+{% macro type_select(name, labels, selected) -%}
+<select name="{{ name }}">
+  {% for value, label in labels.items() %}
+  <option value="{{ value }}" {% if selected == value %}selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+</select>
+{%- endmacro %}
+
+{% macro err(errors, key) -%}
+{% if errors and errors.get(key) %}<span class="form-error">{{ errors[key] }}</span>{% endif %}
+{%- endmacro %}

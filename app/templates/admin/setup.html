@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "admin/_macros.html" import err %}
+{% block title %}Benvenuto · Agenda Famiglia{% endblock %}
+{% block body_class %}admin login-page{% endblock %}
+{% block body %}
+<main class="login-card setup-card">
+  <h1 class="adm-title">Benvenuto in Agenda Famiglia</h1>
+  {% if local %}
+  <p class="muted">Crea il primo accesso per un genitore. Gli altri adulti li aggiungi poi da "Persone e luoghi".</p>
+  <form method="post" action="/admin/benvenuto" class="stack">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="field">Il tuo nome
+      <input type="text" name="name" required value="{{ form.get('name', '') }}" placeholder="Mamma" autofocus>
+      {{ err(errors, "name") }}
+    </label>
+    <label class="field">Email
+      <input type="email" name="email" required autocomplete="username" value="{{ form.get('email', '') }}">
+      {{ err(errors, "email") }}
+    </label>
+    <label class="field">Telefono (facoltativo)
+      <input type="tel" name="phone" value="{{ form.get('phone', '') }}" placeholder="+39 …">
+      <span class="hint">Serve per il pulsante "Chiama" nella vista di chi accompagna.</span>
+    </label>
+    <label class="field">Password (almeno 10 caratteri)
+      <input type="password" name="password" required minlength="10" autocomplete="new-password">
+      {{ err(errors, "password") }}
+    </label>
+    <label class="field">Ripeti la password
+      <input type="password" name="password2" required minlength="10" autocomplete="new-password">
+      {{ err(errors, "password2") }}
+    </label>
+    <button class="btn btn-dark btn-block" type="submit">Crea l'accesso ed entra</button>
+  </form>
+  {% else %}
+  <p class="form-error">Per sicurezza il primo accesso si crea dalla rete di casa.</p>
+  <p class="muted">Apri questa pagina da un dispositivo collegato alla stessa rete del server, oppure sul server lancia:</p>
+  <pre class="cmd">docker compose exec agenda python -m app.cli create-admin --email tu@example.it --name Mamma</pre>
+  {% endif %}
+</main>
+{% endblock %}

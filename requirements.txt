@@ -1,11 +1,11 @@
-fastapi==0.165.2
+fastapi==0.168.0
 uvicorn[standard]==0.56.0
 SQLAlchemy==2.1.10
 alembic==1.20.1
 python-dateutil==4.0.0
 pywebpush==2.5.0
 APScheduler==3.11.3
-icalendar==7.3.2
+icalendar==7.3.3
 Jinja2==3.1.6
 argon2-cffi==25.1.0
 pydantic-settings==2.16.4
